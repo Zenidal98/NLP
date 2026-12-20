@@ -1,0 +1,5 @@
+{
+  "dependencies": ["."],
+  "graphs": { "pos_agent": "./agent.py:studio_graph" },
+  "env": ".env"
+}

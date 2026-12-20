@@ -1,0 +1,9 @@
+langgraph>=1.2
+langchain-core>=1.0
+langchain-google-genai>=4.0
+langchain-ollama>=1.0
+pydantic>=2
+python-dotenv
+tqdm
+pandas
+langgraph-cli[inmem]
