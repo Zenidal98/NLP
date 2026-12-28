@@ -65,14 +65,17 @@ Regole:
 - Controlla ogni token nel contesto della frase, con attenzione alle parole ambigue \
 (che, come, dove, ci, ne, se, tutto, primo, stato, participi usati come aggettivi, nomi propri composti).
 - Correggi solo quando sei sicuro che il tag è sbagliato. Se tutto è corretto, restituisci una lista vuota.
-- Per ogni correzione indica il numero del token, il nuovo tag e una motivazione breve."""
+- Per ogni correzione indica il numero del token, il token stesso (copiato esattamente dalla frase), il nuovo tag e una motivazione breve."""
 
 
 SYSTEM_TOOL_HINT = """
 
 Hai a disposizione lo strumento lookup_lexicon(words): data una lista di parole, restituisce i tag con cui \
-compaiono nel corpus di sviluppo e quante volte. Chiamalo solo per le parole di cui non sei sicuro, \
-passando tutte le parole in una sola chiamata. Il lessico è un aiuto, non una regola: conta il contesto della frase. \
+compaiono nel corpus di sviluppo e quante volte. Chiamalo solo per le parole di cui non sei sicuro \
+(al massimo 10, in una sola chiamata): non passargli la frase intera. \
+Il lessico è un aiuto, non una regola: conta il contesto della frase. \
+Se per una parola il lessico mostra un solo tag, e questo è il tag già assegnato, NON cambiarlo. \
+Se il tag assegnato non compare mai nel lessico per quella parola, controlla con attenzione. \
 Quando hai finito di controllare, rispondi senza chiamare altri strumenti."""
 
 

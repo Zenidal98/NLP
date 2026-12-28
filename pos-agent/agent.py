@@ -57,6 +57,7 @@ class TaggedSentence(BaseModel):
 
 class Correction(BaseModel):
     index: int = Field(description="numero del token (da 1)")
+    token: str = Field(description="il token da correggere, copiato esattamente dalla frase")
     tag: Tag = Field(description="tag corretto")
     reason: str = Field(description="motivazione breve")
 
@@ -104,8 +105,11 @@ def build_agent(llm, dev: list[Sentence], mode: str = "full", max_attempts: int 
         """Cerca nel corpus di sviluppo i tag EAGLES con cui compaiono le parole date (massimo 10 parole).
         Per ogni parola restituisce {tag: numero di occorrenze}; se la parola non è mai stata vista lo dice.
         Usalo per le parole ambigue o di cui non sei sicuro."""
-        return {w: dict(lex[w.lower()].most_common(5)) if w.lower() in lex else "mai vista nel corpus"
-                for w in words[:10]}
+        res = {w: dict(lex[w.lower()].most_common(5)) if w.lower() in lex else "mai vista nel corpus"
+               for w in words[:10]}
+        if len(words) > 10:
+            res["avviso"] = f"ho cercato solo le prime 10 parole su {len(words)}: chiedi le altre in una nuova chiamata"
+        return res
 
     tool_map = {lookup_lexicon.name: lookup_lexicon}
     investigator_llm = llm.bind_tools([lookup_lexicon]) if (tools and mode == "full") else None
@@ -156,8 +160,14 @@ def build_agent(llm, dev: list[Sentence], mode: str = "full", max_attempts: int 
         applied = []
         for c in corrections:
             i = c.index - 1
-            if 0 <= i < len(tags) and c.tag in EAGLES_TAGS and tags[i] != c.tag:
-                applied.append({"i": c.index, "token": toks[i], "from": tags[i], "to": c.tag, "reason": c.reason})
+            if not (0 <= i < len(tags) and toks[i].lower() == c.token.strip().lower()):
+                # indice e token non coincidono: si accetta solo se il token compare una volta sola nella frase
+                pos = [k for k, t in enumerate(toks) if t.lower() == c.token.strip().lower()]
+                if len(pos) != 1:
+                    continue
+                i = pos[0]
+            if c.tag in EAGLES_TAGS and tags[i] != c.tag:
+                applied.append({"i": i + 1, "token": toks[i], "from": tags[i], "to": c.tag, "reason": c.reason})
                 tags[i] = c.tag
         return tags, applied
 

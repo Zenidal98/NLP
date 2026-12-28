@@ -1,9 +1,8 @@
 """Esegue un esperimento e lo valuta.
 
 Esempi:
-  python run_experiment.py --provider fake --mode full --n 20
-  python run_experiment.py --provider gemini --model gemini-X-flash --mode single --n 20
-  python run_experiment.py --provider gemini --model gemini-X-flash --mode full            # tutto il TestSet
+  python run_experiment.py --provider gemini --model gemini-3.5-flash-lite --mode single --split DevSet --n 20
+  python run_experiment.py --provider gemini --model gemini-3.5-flash-lite --mode full            # tutto il TestSet
   python run_experiment.py --provider ollama --model qwen3:8b --mode full --workers 1
   python run_experiment.py --compare results/A.jsonl results/B.jsonl
 
@@ -14,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -55,9 +55,10 @@ def print_summary(name: str, r: dict) -> None:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(encoding="utf-8")  # su Windows la console (cp1252) non stampa le frecce "→"
     ap = argparse.ArgumentParser()
-    ap.add_argument("--provider", default="fake", choices=["gemini", "ollama", "fake"])
-    ap.add_argument("--model", default="fake")
+    ap.add_argument("--provider", choices=["gemini", "ollama"])
+    ap.add_argument("--model", help="es. gemini-3.5-flash-lite oppure qwen3:8b")
     ap.add_argument("--mode", default="full", choices=["single", "validate", "full"])
     ap.add_argument("--tools", "--lexicon", dest="tools", action="store_true",
                     help="il revisore è un agente che può chiamare lookup_lexicon (solo con --mode full)")
@@ -81,8 +82,11 @@ def main() -> None:
         print("\n", compare(common, bt, at), f" p-value McNemar = {mcnemar(common, bt, at):.4f}")
         return
 
+    if not (a.provider and a.model):
+        ap.error("servono --provider e --model (oppure --compare)")
+
     from agent import build_agent, tag_sentence
-    from llm import get_llm
+    from llm import USAGE, get_llm
 
     dev = load_split("DevSet")
     sents = load_split(a.split)
@@ -122,8 +126,10 @@ def main() -> None:
 
     r = summarize(sents, done)
     print_summary(name, r)
+    usage = USAGE.summary(a.model)  # solo le chiamate di questa esecuzione (non quelle di eventuali riprese precedenti)
+    print(" uso del modello:", usage)
     (RESULTS / f"{name}.summary.json").write_text(
-        json.dumps({k: v for k, v in r.items() if k != "top_confusions"} | {"top_confusions": [[g, p, n] for (g, p), n in r["top_confusions"]], "args": vars(a)},
+        json.dumps({k: v for k, v in r.items() if k != "top_confusions"} | {"top_confusions": [[g, p, n] for (g, p), n in r["top_confusions"]], "usage": usage, "args": vars(a)},
                    ensure_ascii=False, indent=2), encoding="utf-8")
 
     if a.mode == "full":  # quanto ha aiutato il revisore rispetto al primo passaggio, sulle stesse frasi
