@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -24,6 +25,12 @@ from data_utils import load_split, sample
 from evaluate import compare, evaluate, mcnemar
 
 RESULTS = Path(__file__).parent / "results"
+
+# Errori di rete / server (non dipendono dal modello): la frase non va salvata, così al rilancio viene rifatta.
+# Gli errori del modello (JSON non valido, rifiuti) NON sono qui: quelli fanno parte del risultato.
+# Si guarda solo l'inizio del messaggio (il nome dell'eccezione): il testo dopo può contenere la risposta del modello.
+NETWORK_ERROR = re.compile(r"^\w*(ConnectError|ConnectTimeout|ReadTimeout|WriteTimeout|PoolTimeout|Timeout|RemoteProtocolError|"
+                           r"ConnectionError|ResourceExhausted|ServiceUnavailable)\w*\(|^(ClientError|ServerError|APIError|APIStatusError|HTTPStatusError|ResponseError)\(['\"]?(429|503)\b")
 
 
 def load_preds(path: Path) -> dict[int, dict]:
@@ -108,6 +115,9 @@ def main() -> None:
     def run(s):
         t0 = time.time()
         st = tag_sentence(app, s.tokens)
+        for entry in st.get("log", []):
+            if NETWORK_ERROR.search(str(entry.get("error", ""))):
+                raise RuntimeError(f"errore di rete/server alla frase {s.idx} ({entry['node']}): {entry['error'][:120]}")
         return {"idx": s.idx, "tags": st["tags"], "first_pass_tags": st.get("first_pass_tags"),
                 "status": st.get("status", "ok"), "attempts": st.get("attempts"), "reviews": st.get("reviews", 0),
                 "llm_calls": st.get("llm_calls", 0), "tool_calls": st.get("tool_calls", 0), "seconds": round(time.time() - t0, 2), "log": st.get("log", [])}
